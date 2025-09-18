@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StudentApi.Data;
 using StudentApi.Dtos;
 using StudentApi.Models;
+using Microsoft.AspNetCore.Authorization;
 
 namespace StudentApi.Controllers;
 
@@ -40,13 +41,13 @@ public class CoursesController : ControllerBase
         sortDir = sortDir?.ToLower();
         q = (sortBy, sortDir) switch
         {
-            ("code", "desc")   => q.OrderByDescending(c => c.Code),
-            ("code", _)        => q.OrderBy(c => c.Code),
-            ("title", "desc")  => q.OrderByDescending(c => c.Title),
-            ("title", _)       => q.OrderBy(c => c.Title),
-            ("credits", "desc")=> q.OrderByDescending(c => c.Credits),
-            ("credits", _)     => q.OrderBy(c => c.Credits),
-            _                  => q.OrderBy(c => c.Id)
+            ("code", "desc") => q.OrderByDescending(c => c.Code),
+            ("code", _) => q.OrderBy(c => c.Code),
+            ("title", "desc") => q.OrderByDescending(c => c.Title),
+            ("title", _) => q.OrderBy(c => c.Title),
+            ("credits", "desc") => q.OrderByDescending(c => c.Credits),
+            ("credits", _) => q.OrderBy(c => c.Credits),
+            _ => q.OrderBy(c => c.Id)
         };
 
         var total = await q.CountAsync();
@@ -86,6 +87,7 @@ public class CoursesController : ControllerBase
     }
 
     // POST /api/courses
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<CourseReadDto>> Create([FromBody] CourseCreateDto input)
     {
@@ -109,14 +111,18 @@ public class CoursesController : ControllerBase
 
         var dto = new CourseReadDto
         {
-            Id = entity.Id, Code = entity.Code, Title = entity.Title,
-            Description = entity.Description, Credits = entity.Credits
+            Id = entity.Id,
+            Code = entity.Code,
+            Title = entity.Title,
+            Description = entity.Description,
+            Credits = entity.Credits
         };
 
         return CreatedAtAction(nameof(GetOne), new { id = entity.Id }, dto);
     }
 
     // PUT /api/courses/{id}
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] CourseUpdateDto input)
     {
@@ -141,6 +147,7 @@ public class CoursesController : ControllerBase
     }
 
     // DELETE /api/courses/{id}
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

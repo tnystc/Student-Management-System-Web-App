@@ -1,11 +1,14 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudentApi.Data;
 using StudentApi.Dtos;
 using StudentApi.Models;
+using System.Security.Claims;
 
 namespace StudentApi.Controllers;
 
+[Authorize]  // must be logged in
 [ApiController]
 [Route("api/[controller]")]
 public class EnrollmentsController : ControllerBase
@@ -13,10 +16,18 @@ public class EnrollmentsController : ControllerBase
     private readonly AppDbContext _db;
     public EnrollmentsController(AppDbContext db) => _db = db;
 
-    // POST /api/enrollments
+    // POST /api/enrollments  (Student can only enroll self; Admin can enroll anyone)
     [HttpPost]
     public async Task<ActionResult<EnrollmentReadDto>> Enroll([FromBody] EnrollmentCreateDto input)
     {
+        // If role == Student, enforce "self only"
+        if (User.IsInRole("Student"))
+        {
+            var claimStudentId = User.FindFirst("studentId")?.Value;
+            if (string.IsNullOrEmpty(claimStudentId) || claimStudentId != input.StudentId.ToString())
+                return Forbid(); // 403
+        }
+
         // Validate existence
         var studentExists = await _db.Students.AnyAsync(s => s.Id == input.StudentId);
         var section = await _db.Sections.AsNoTracking().FirstOrDefaultAsync(sec => sec.Id == input.SectionId);
@@ -31,7 +42,7 @@ public class EnrollmentsController : ControllerBase
         {
             StudentId = input.StudentId,
             SectionId = input.SectionId,
-            Grade = input.Grade
+            Grade = null // students can't set grades
         };
 
         _db.Enrollments.Add(entity);
@@ -41,7 +52,6 @@ public class EnrollmentsController : ControllerBase
         }
         catch (DbUpdateException)
         {
-            // Unique (StudentId, SectionId) violated
             return Conflict("Student is already enrolled in this section.");
         }
 
@@ -53,7 +63,6 @@ public class EnrollmentsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, dto);
     }
 
-    // GET /api/enrollments/{id}
     [HttpGet("{id:int}")]
     public async Task<ActionResult<EnrollmentReadDto>> GetById(int id)
     {
@@ -66,42 +75,63 @@ public class EnrollmentsController : ControllerBase
         });
     }
 
-    // GET /api/enrollments/by-student/{studentId}
     [HttpGet("by-student/{studentId:int}")]
     public async Task<ActionResult<IEnumerable<EnrollmentReadDto>>> ByStudent(int studentId)
     {
+        // Students can only view their own enrollments
+        if (User.IsInRole("Student"))
+        {
+            var claimStudentId = User.FindFirst("studentId")?.Value;
+            if (string.IsNullOrEmpty(claimStudentId) || claimStudentId != studentId.ToString())
+                return Forbid();
+        }
+
         var list = await _db.Enrollments.AsNoTracking()
             .Where(e => e.StudentId == studentId)
-            .Select(e => new EnrollmentReadDto
-            {
-                Id = e.Id, StudentId = e.StudentId, SectionId = e.SectionId, Grade = e.Grade
-            })
+            .Select(e => new EnrollmentReadDto { Id = e.Id, StudentId = e.StudentId, SectionId = e.SectionId, Grade = e.Grade })
             .ToListAsync();
 
         return Ok(list);
     }
 
-    // GET /api/enrollments/by-section/{sectionId}
     [HttpGet("by-section/{sectionId:int}")]
+    [Authorize(Roles = "Admin")] // only admins can list a full roster
     public async Task<ActionResult<IEnumerable<EnrollmentReadDto>>> BySection(int sectionId)
     {
         var list = await _db.Enrollments.AsNoTracking()
             .Where(e => e.SectionId == sectionId)
-            .Select(e => new EnrollmentReadDto
-            {
-                Id = e.Id, StudentId = e.StudentId, SectionId = e.SectionId, Grade = e.Grade
-            })
+            .Select(e => new EnrollmentReadDto { Id = e.Id, StudentId = e.StudentId, SectionId = e.SectionId, Grade = e.Grade })
             .ToListAsync();
 
         return Ok(list);
     }
 
-    // DELETE /api/enrollments/{id}
+    // Admin-only: set/change grade
+    [HttpPut("{id:int}/grade")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> SetGrade(int id, [FromBody] EnrollmentGradeUpdateDto input)
+    {
+        var entity = await _db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+        if (entity is null) return NotFound();
+
+        entity.Grade = input.Grade;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Admin or the student themself can unenroll:
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Unenroll(int id)
     {
         var entity = await _db.Enrollments.FindAsync(id);
         if (entity is null) return NotFound();
+
+        if (User.IsInRole("Student"))
+        {
+            var claimStudentId = User.FindFirst("studentId")?.Value;
+            if (string.IsNullOrEmpty(claimStudentId) || claimStudentId != entity.StudentId.ToString())
+                return Forbid();
+        }
 
         _db.Enrollments.Remove(entity);
         await _db.SaveChangesAsync();

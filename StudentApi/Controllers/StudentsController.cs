@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using StudentApi.Data;
 using StudentApi.Models;
 using StudentApi.Dtos;
+using Microsoft.AspNetCore.Authorization;
 
 namespace StudentApi.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class StudentsController : ControllerBase
@@ -96,6 +98,7 @@ public class StudentsController : ControllerBase
     }
 
     // POST /api/students
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<StudentReadDto>> Create([FromBody] StudentCreateDto input)
     {
@@ -133,6 +136,7 @@ public class StudentsController : ControllerBase
     }
 
     // PUT /api/students/5
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] StudentUpdateDto input)
     {
@@ -159,6 +163,7 @@ public class StudentsController : ControllerBase
     }
 
     // DELETE /api/students/5
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

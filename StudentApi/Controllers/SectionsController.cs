@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StudentApi.Data;
 using StudentApi.Dtos;
 using StudentApi.Models;
+using Microsoft.AspNetCore.Authorization;
 
 namespace StudentApi.Controllers;
 
@@ -39,12 +40,12 @@ public class SectionsController : ControllerBase
         sortDir = sortDir?.ToLower();
         q = (sortBy, sortDir) switch
         {
-            ("coursedid", "desc") => q.OrderByDescending(s => s.CourseId),
-            ("coursedid", _)      => q.OrderBy(s => s.CourseId),
-            ("termid", "desc")    => q.OrderByDescending(s => s.TermId),
-            ("termid", _)         => q.OrderBy(s => s.TermId),
-            ("sectionnumber","desc") => q.OrderByDescending(s => s.SectionNumber),
-            ("sectionnumber",_)      => q.OrderBy(s => s.SectionNumber),
+            ("coursedId", "desc") => q.OrderByDescending(s => s.CourseId),
+            ("courseId", _)      => q.OrderBy(s => s.CourseId),
+            ("termId", "desc")    => q.OrderByDescending(s => s.TermId),
+            ("termId", _)         => q.OrderBy(s => s.TermId),
+            ("sectionNumber","desc") => q.OrderByDescending(s => s.SectionNumber),
+            ("sectionNumber",_)      => q.OrderBy(s => s.SectionNumber),
             _                        => q.OrderBy(s => s.Id)
         };
 
@@ -87,6 +88,7 @@ public class SectionsController : ControllerBase
     }
 
     // POST /api/sections
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<SectionReadDto>> Create([FromBody] SectionCreateDto input)
     {
@@ -128,6 +130,7 @@ public class SectionsController : ControllerBase
     }
 
     // PUT /api/sections/{id}
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] SectionUpdateDto input)
     {
@@ -158,6 +161,7 @@ public class SectionsController : ControllerBase
     }
 
     // DELETE /api/sections/{id}
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
