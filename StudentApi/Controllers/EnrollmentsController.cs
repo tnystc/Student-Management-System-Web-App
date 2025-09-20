@@ -137,4 +137,74 @@ public class EnrollmentsController : ControllerBase
         await _db.SaveChangesAsync();
         return NoContent();
     }
+
+    // GET /api/enrollments/admin-list
+    // Lists enrollments with Student + Section + Course + Term (Admin-only)
+    [HttpGet("admin-list")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<IEnumerable<EnrollmentAdminReadDto>>> AdminList(
+        [FromQuery] string? search,
+        [FromQuery] int? courseId,
+        [FromQuery] int? termId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        if (page < 1) page = 1;
+        if (pageSize < 1) pageSize = 10;
+        if (pageSize > 100) pageSize = 100;
+
+        var q = _db.Enrollments.AsNoTracking()
+            .Select(e => new
+            {
+                e.Id,
+                Student = e.Student,
+                Section = e.Section,
+                CourseId = e.Section.CourseId,
+                Course = e.Section.Course,
+                TermId = e.Section.TermId,
+                Term = e.Section.Term
+            })
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.ToLower();
+            q = q.Where(x =>
+                x.Student.FirstName.ToLower().Contains(term) ||
+                x.Student.LastName.ToLower().Contains(term) ||
+                x.Student.Email.ToLower().Contains(term) ||
+                x.Course.Code.ToLower().Contains(term) ||
+                x.Course.Title.ToLower().Contains(term) ||
+                x.Term.Name.ToLower().Contains(term));
+        }
+
+        if (courseId is not null) q = q.Where(x => x.CourseId == courseId.Value);
+        if (termId   is not null) q = q.Where(x => x.TermId   == termId.Value);
+
+        var total = await q.CountAsync();
+        Response.Headers.Append("X-Total-Count", total.ToString());
+
+        var items = await q
+            .OrderBy(x => x.Student.LastName).ThenBy(x => x.Student.FirstName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new EnrollmentAdminReadDto
+            {
+                Id = x.Id,
+                StudentId = x.Student.Id,
+                StudentFirstName = x.Student.FirstName,
+                StudentLastName  = x.Student.LastName,
+                StudentEmail     = x.Student.Email,
+                SectionId = x.Section.Id,
+                SectionNumber = x.Section.SectionNumber,
+                CourseId = x.Course.Id,
+                CourseCode  = x.Course.Code,
+                CourseTitle = x.Course.Title,
+                TermId = x.Term.Id,
+                TermName = x.Term.Name
+            })
+            .ToListAsync();
+
+        return Ok(items);
+    }
 }

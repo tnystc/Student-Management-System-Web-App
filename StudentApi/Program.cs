@@ -10,6 +10,16 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// CORS
+builder.Services.AddCors(opt =>
+{
+    opt.AddPolicy("frontend", p =>
+        p.WithOrigins("http://localhost:5173")
+         .AllowAnyMethod()
+         .AllowAnyHeader()
+         .WithExposedHeaders("X-Total-Count"));
+});
+
 builder.Services.AddIdentityCore<AppUser>(opt =>
 {
     opt.User.RequireUniqueEmail = true;
@@ -38,13 +48,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.Zero
         };
     });
-
-// Comment out the cookie configuration that might be interfering
-// builder.Services.ConfigureApplicationCookie(o =>
-// {
-//     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
-//     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
-// });
 
 builder.Services.AddAuthorization();
 
@@ -89,16 +92,6 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// CORS (allow React dev server to call this API during development)
-builder.Services.AddCors(opt =>
-{
-    opt.AddPolicy("AllowLocalDev", p =>
-        p.WithOrigins("http://localhost:3000", "http://127.0.0.1:3000",
-                      "http://localhost:5173", "http://127.0.0.1:5173")
-         .AllowAnyHeader()
-         .AllowAnyMethod());
-});
-
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -108,7 +101,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors("AllowLocalDev");
+app.UseCors("frontend"); // ensure this is before MapControllers
 
 app.UseAuthentication();
 app.UseAuthorization();

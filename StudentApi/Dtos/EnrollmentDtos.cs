@@ -19,3 +19,23 @@ public class EnrollmentReadDto
     public int SectionId { get; set; }
     public string? Grade { get; set; }
 }
+
+public class EnrollmentAdminReadDto
+{
+    public int Id { get; set; }
+
+    public int StudentId { get; set; }
+    public string StudentFirstName { get; set; } = null!;
+    public string StudentLastName  { get; set; } = null!;
+    public string StudentEmail     { get; set; } = null!;
+
+    public int SectionId { get; set; }
+    public int SectionNumber { get; set; }
+
+    public int CourseId { get; set; }
+    public string CourseCode  { get; set; } = null!;
+    public string CourseTitle { get; set; } = null!;
+
+    public int TermId { get; set; }
+    public string TermName { get; set; } = null!;
+}
