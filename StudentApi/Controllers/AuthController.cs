@@ -7,8 +7,11 @@ using Microsoft.IdentityModel.Tokens;
 using StudentApi.Dtos;
 using StudentApi.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using StudentApi.Data;
 
 namespace StudentApi.Controllers;
+
 
 [ApiController]
 [Route("api/[controller]")]
@@ -18,39 +21,52 @@ public class AuthController : ControllerBase
     private readonly RoleManager<IdentityRole<int>> _roles;
     private readonly IConfiguration _config;
     private readonly SymmetricSecurityKey _key;
-    public AuthController(UserManager<AppUser> users, RoleManager<IdentityRole<int>> roles, IConfiguration config)
+    private readonly AppDbContext _db;
+    public AuthController(UserManager<AppUser> users, RoleManager<IdentityRole<int>> roles, IConfiguration config, AppDbContext db)
     {
         _users = users;
         _roles = roles;
         _config = config;
         _key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
+        _db = db;
     }
     
-
     [AllowAnonymous]
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponseDto>> Register(RegisterDto dto)
     {
-        if (!await _roles.RoleExistsAsync(dto.Role))
-        {
-            await _roles.CreateAsync(new IdentityRole<int>(dto.Role));
-        }
+        var role = (dto.Role ?? "Student").Trim();
+        if (role != "Student" && role != "Admin")
+            return BadRequest("Role must be 'Student' or 'Admin'.");
+
+        if (!await _roles.RoleExistsAsync(role))
+            await _roles.CreateAsync(new IdentityRole<int>(role));
 
         var user = new AppUser
         {
             UserName = dto.Email.ToLowerInvariant(),
-            Email = dto.Email.ToLowerInvariant(),
-            StudentId = dto.StudentId
+            Email    = dto.Email.ToLowerInvariant(),
+            StudentId = null // default to null; only set if validated below
         };
+
+        // Only link a student when role is Student AND the student exists
+        if (role == "Student" && dto.StudentId is int sid)
+        {
+            var exists = await _db.Students.AnyAsync(s => s.Id == sid);
+            if (!exists)
+                return BadRequest("StudentId not found.");
+            user.StudentId = sid;
+        }
 
         var result = await _users.CreateAsync(user, dto.Password);
         if (!result.Succeeded) return BadRequest(result.Errors);
 
-        await _users.AddToRoleAsync(user, dto.Role);
+        await _users.AddToRoleAsync(user, role);
 
-        var token = CreateToken(user, dto.Role);
-        return Ok(new AuthResponseDto { Token = token, Role = dto.Role, Email = user.Email! });
+        var token = CreateToken(user, role);
+        return Ok(new AuthResponseDto { Token = token, Role = role, Email = user.Email! });
     }
+
 
     [AllowAnonymous]
     [HttpPost("login")]

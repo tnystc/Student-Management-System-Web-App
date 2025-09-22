@@ -117,6 +117,98 @@ const CoursesPage = () => {
 
   const totalPages = Math.ceil(totalCount / pageSize);
 
+  // ==== NEW: Sections management state (Admin) ====
+  const [showSectionsModal, setShowSectionsModal] = useState(false);
+  const [activeCourse, setActiveCourse] = useState(null);
+  const [sections, setSections] = useState([]);
+  const [sectionsLoading, setSectionsLoading] = useState(false);
+  const [sectionsError, setSectionsError] = useState('');
+  const [termsOptions, setTermsOptions] = useState([]);
+  const [newSection, setNewSection] = useState({
+    termId: '',
+    sectionNumber: 1,
+    room: '',
+    capacity: 30
+  });
+  // ================================================
+
+  // ==== NEW: Load Terms and Sections for modal ====
+  const loadTermsOptions = async () => {
+    try {
+      const res = await api.get('/terms', { params: { page: 1, pageSize: 1000 } });
+      const terms = res.data?.terms || res.data || [];
+      setTermsOptions(terms);
+    } catch (err) {
+      setSectionsError(err.response?.data || err.message || 'Failed to load terms');
+    }
+  };
+
+  const loadSectionsForCourse = async (courseId) => {
+    try {
+      setSectionsLoading(true);
+      setSectionsError('');
+      const res = await api.get('/sections', { params: { courseId, page: 1, pageSize: 200, sortBy: 'termId' } });
+      setSections(res.data || []);
+    } catch (err) {
+      setSectionsError(err.response?.data || err.message || 'Failed to load sections');
+      setSections([]);
+    } finally {
+      setSectionsLoading(false);
+    }
+  };
+
+  const openSectionsModal = async (course) => {
+    setActiveCourse(course);
+    setShowSectionsModal(true);
+    setNewSection({ termId: '', sectionNumber: 1, room: '', capacity: 30 });
+    await Promise.all([loadTermsOptions(), loadSectionsForCourse(course.id)]);
+  };
+
+  const closeSectionsModal = () => {
+    setShowSectionsModal(false);
+    setActiveCourse(null);
+    setSections([]);
+    setSectionsError('');
+  };
+
+  const handleCreateSection = async (e) => {
+    e.preventDefault();
+    if (!activeCourse) return;
+    if (!newSection.termId) {
+      setSectionsError('Please select a term.');
+      return;
+    }
+    try {
+      setSectionsError('');
+      await api.post('/sections', {
+        courseId: activeCourse.id,
+        termId: Number(newSection.termId),
+        sectionNumber: Number(newSection.sectionNumber),
+        room: newSection.room || null,
+        capacity: Number(newSection.capacity),
+      });
+      await loadSectionsForCourse(activeCourse.id);
+      setNewSection({ termId: '', sectionNumber: 1, room: '', capacity: 30 });
+    } catch (err) {
+      setSectionsError(err.response?.data || err.message || 'Failed to create section');
+    }
+  };
+
+  const handleDeleteSection = async (id) => {
+    if (!activeCourse) return;
+    if (!window.confirm('Delete this section?')) return;
+    try {
+      setSectionsError('');
+      await api.delete(`/sections/${id}`);
+      await loadSectionsForCourse(activeCourse.id);
+    } catch (err) {
+      setSectionsError(err.response?.data || err.message || 'Failed to delete section');
+    }
+  };
+
+  const termName = (id) => termsOptions.find(t => t.id === id)?.name || `Term ${id}`;
+  // =================================================
+
   return (
     <Container className="mt-4">
       <Row>
@@ -138,7 +230,7 @@ const CoursesPage = () => {
             </Card.Header>
             <Card.Body>
               {error && <Alert variant="danger">{error}</Alert>}
-              
+
               <Form onSubmit={handleSearch} className="mb-3">
                 <Row>
                   <Col md={8}>
@@ -182,16 +274,26 @@ const CoursesPage = () => {
                           <td>{course.description || 'No description'}</td>
                           {user?.role === 'Admin' && (
                             <td>
-                              <Button 
-                                variant="outline-primary" 
-                                size="sm" 
+                              {/* NEW: Manage Sections button */}
+                              <Button
+                                variant="outline-secondary"
+                                size="sm"
+                                className="me-2"
+                                onClick={() => openSectionsModal(course)}
+                              >
+                                Manage Sections
+                              </Button>
+                              {/* ...existing Edit/Delete... */}
+                              <Button
+                                variant="outline-primary"
+                                size="sm"
                                 className="me-2"
                                 onClick={() => handleEditCourse(course)}
                               >
                                 Edit
                               </Button>
-                              <Button 
-                                variant="outline-danger" 
+                              <Button
+                                variant="outline-danger"
                                 size="sm"
                                 onClick={() => handleDeleteCourse(course.id)}
                               >
@@ -299,6 +401,109 @@ const CoursesPage = () => {
             </Button>
           </Modal.Footer>
         </Form>
+      </Modal>
+
+      {/* NEW: Sections Management Modal */}
+      <Modal show={showSectionsModal} onHide={closeSectionsModal} size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title>
+            {activeCourse ? `Manage Sections — ${activeCourse.code} • ${activeCourse.title}` : 'Manage Sections'}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {sectionsError && <Alert variant="danger">{sectionsError}</Alert>}
+
+          <Form onSubmit={handleCreateSection} className="mb-3">
+            <Row className="g-2">
+              <Col md={4}>
+                <Form.Label className="mb-1">Term</Form.Label>
+                <Form.Select
+                  value={newSection.termId}
+                  onChange={(e) => setNewSection(s => ({ ...s, termId: e.target.value }))}
+                  required
+                >
+                  <option value="">Select a term</option>
+                  {termsOptions.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </Form.Select>
+              </Col>
+              <Col md={2}>
+                <Form.Label className="mb-1">Section #</Form.Label>
+                <Form.Control
+                  type="number"
+                  min={1}
+                  value={newSection.sectionNumber}
+                  onChange={(e) => setNewSection(s => ({ ...s, sectionNumber: e.target.value }))}
+                  required
+                />
+              </Col>
+              <Col md={3}>
+                <Form.Label className="mb-1">Room</Form.Label>
+                <Form.Control
+                  type="text"
+                  value={newSection.room}
+                  onChange={(e) => setNewSection(s => ({ ...s, room: e.target.value }))}
+                  placeholder="e.g., B201"
+                />
+              </Col>
+              <Col md={2}>
+                <Form.Label className="mb-1">Capacity</Form.Label>
+                <Form.Control
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={newSection.capacity}
+                  onChange={(e) => setNewSection(s => ({ ...s, capacity: e.target.value }))}
+                  required
+                />
+              </Col>
+              <Col md={1} className="d-flex align-items-end">
+                <Button type="submit" variant="primary" className="w-100">Add</Button>
+              </Col>
+            </Row>
+          </Form>
+
+          {sectionsLoading ? (
+            <div className="text-center"><Spinner animation="border" /></div>
+          ) : (
+            <Table striped bordered hover responsive>
+              <thead>
+                <tr>
+                  <th>Term</th>
+                  <th>Section</th>
+                  <th>Room</th>
+                  <th>Capacity</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sections.length ? sections.map(s => (
+                  <tr key={s.id}>
+                    <td>{termName(s.termId)}</td>
+                    <td>{s.sectionNumber}</td>
+                    <td>{s.room || 'TBD'}</td>
+                    <td>{s.capacity}</td>
+                    <td>
+                      <Button
+                        variant="outline-danger"
+                        size="sm"
+                        onClick={() => handleDeleteSection(s.id)}
+                      >
+                        Delete
+                      </Button>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan={5} className="text-center">No sections</td></tr>
+                )}
+              </tbody>
+            </Table>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={closeSectionsModal}>Close</Button>
+        </Modal.Footer>
       </Modal>
     </Container>
   );

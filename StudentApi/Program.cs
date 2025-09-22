@@ -31,10 +31,14 @@ builder.Services.AddIdentityCore<AppUser>(opt =>
 .AddEntityFrameworkStores<AppDbContext>()
 .AddDefaultTokenProviders();
 
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "3aa3f84864568b7958b9fb8c1d0e8894";
+// Read config (throw if missing instead of falling back to a hardcoded key)
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Missing Jwt:Key. Set via user-secrets or environment variable.");
+
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "StudentApi";
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opt =>
     {
         opt.TokenValidationParameters = new TokenValidationParameters
@@ -49,15 +53,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+
 builder.Services.AddAuthorization();
 
 
 // Add controllers (attribute-based API endpoints)
 builder.Services.AddControllers();
 
-// Register EF Core with SQLite, using our connection string
+
 builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+    opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+
 
 // Swagger (API documentation/testing in browser)
 builder.Services.AddEndpointsApiExplorer();

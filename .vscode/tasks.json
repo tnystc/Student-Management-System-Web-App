@@ -1,0 +1,23 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Restore .NET packages (switch to Npgsql)",
+			"type": "shell",
+			"command": "dotnet restore StudentApi/StudentApi.csproj",
+			"problemMatcher": [
+				"$msCompile"
+			],
+			"group": "build"
+		},
+		{
+			"label": "Build StudentApi",
+			"type": "shell",
+			"command": "dotnet build StudentApi/StudentApi.csproj -c Debug",
+			"problemMatcher": [
+				"$msCompile"
+			],
+			"group": "build"
+		}
+	]
+}

@@ -483,3 +483,10 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 *.db
+StudentApi/students.db
+
+# secrets
+*.Secrets.json
+.env.local
+
+

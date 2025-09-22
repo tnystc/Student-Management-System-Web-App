@@ -42,5 +42,16 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole<int>, int>
         modelBuilder.Entity<Enrollment>()
             .HasOne(e => e.Section).WithMany(sec => sec.Enrollments)
             .HasForeignKey(e => e.SectionId).OnDelete(DeleteBehavior.Cascade);
+
+        // Dates as pure SQL 'date' (no time/timezone)
+        modelBuilder.Entity<Student>()
+            .Property(s => s.BirthDate)
+            .HasColumnType("date");
+
+        modelBuilder.Entity<Term>()
+            .Property(t => t.StartDate).HasColumnType("date");
+        modelBuilder.Entity<Term>()
+            .Property(t => t.EndDate).HasColumnType("date");
+
     }
 }
